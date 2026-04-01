@@ -1,0 +1,89 @@
+{
+  "name": "kimi-commit",
+  "displayName": "Kimi Commit",
+  "description": "Generate intelligent Git commit messages using your local Kimi CLI",
+  "version": "1.0.0",
+  "publisher": "kimi-commit",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kimi-commit/kimi-commit-vscode"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "SCM Providers",
+    "Machine Learning",
+    "Other"
+  ],
+  "keywords": [
+    "git",
+    "commit",
+    "ai",
+    "kimi",
+    "message",
+    "conventional commits"
+  ],
+  "activationEvents": [
+    "onCommand:kimiCommit.generate"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "kimiCommit.generate",
+        "title": "Generate Commit Message",
+        "category": "Kimi Commit",
+        "icon": "$(sparkle)"
+      }
+    ],
+    "menus": {
+      "scm/title": [
+        {
+          "command": "kimiCommit.generate",
+          "group": "navigation",
+          "when": "scmProvider == git"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "kimiCommit.generate",
+          "when": "workbenchState != empty"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Kimi Commit",
+      "properties": {
+        "kimiCommit.cliPath": {
+          "type": "string",
+          "default": "kimi",
+          "description": "Path to Kimi CLI executable"
+        },
+        "kimiCommit.timeout": {
+          "type": "number",
+          "default": 30000,
+          "description": "Generation timeout in milliseconds"
+        },
+        "kimiCommit.maxDiffSize": {
+          "type": "number",
+          "default": 8000,
+          "description": "Maximum diff size in characters before truncation"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run compile",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "pretest": "npm run compile",
+    "lint": "echo 'Lint skipped'",
+    "test": "node ./out/test/runTest.js"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.85.0",
+    "@types/node": "20.x",
+    "typescript": "^5.3.3"
+  }
+}
