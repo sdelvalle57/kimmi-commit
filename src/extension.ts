@@ -1,8 +1,5 @@
 import * as vscode from 'vscode';
-import { exec } from 'child_process';
-import { promisify } from 'util';
-
-const execAsync = promisify(exec);
+import { spawn } from 'child_process';
 
 export function activate(context: vscode.ExtensionContext) {
     const disposable = vscode.commands.registerCommand('kimiCommit.generate', async () => {
@@ -70,64 +67,93 @@ async function generateCommitMessage(
         truncatedDiff = diff.substring(0, maxDiffSize) + '\n\n... (diff truncated)';
     }
 
-    const prompt = `Analyze the following git diff and generate a concise commit message following the Conventional Commits format.
+    const prompt = `Analyze the git diff and output ONLY a commit message between <<<COMMIT>>> markers.
 
-Rules:
-- Use format: <type>(<scope>): <description>
-- Types: feat, fix, docs, style, refactor, test, chore
-- Keep it under 72 characters
-- Use imperative mood (e.g., "add" not "added")
-- Be specific but concise
+Format: <type>(<scope>): <description>
+Types: feat, fix, docs, style, refactor, test, chore
+Max 72 chars, imperative mood.
 
-Git diff:
-\`\`\`
+Diff:
 ${truncatedDiff}
-\`\`\`
 
-Respond with ONLY the commit message, no quotes, no explanation:`;
+Output format:
+<<<COMMIT>>>
+<type>: <message>
+<<<COMMIT>>>`;
 
-    try {
-        const { stdout, stderr } = await execAsync(
-            `${cliPath} -c "${escapeShellArg(prompt)}"`,
-            { timeout, maxBuffer: 1024 * 1024 }
-        );
+    return new Promise((resolve, reject) => {
+        const kimi = spawn(cliPath, ['-c', prompt], {
+            timeout: timeout
+        });
 
-        if (stderr && !stdout) {
-            throw new Error(stderr);
-        }
+        let stdout = '';
+        let stderr = '';
 
-        // Clean up the response
-        let message = stdout.trim();
-        
-        // Remove surrounding quotes if present
-        message = message.replace(/^["']|["']$/g, '');
-        
-        // Remove "Commit message:" prefix if present
-        message = message.replace(/^commit message:\s*/i, '');
-        
-        // Take only the first line if multiple lines
-        message = message.split('\n')[0].trim();
+        kimi.stdout.on('data', (data) => {
+            stdout += data.toString();
+        });
 
-        if (!message) {
-            throw new Error('Empty response from Kimi CLI');
-        }
+        kimi.stderr.on('data', (data) => {
+            stderr += data.toString();
+        });
 
-        return message;
-    } catch (error) {
-        if (error instanceof Error) {
+        kimi.on('close', (code) => {
+            if (code !== 0 && !stdout) {
+                reject(new Error(stderr || `Process exited with code ${code}`));
+                return;
+            }
+
+            const message = extractCommitMessage(stdout);
+            if (message) {
+                resolve(message);
+            } else {
+                reject(new Error('Could not extract commit message from response'));
+            }
+        });
+
+        kimi.on('error', (error) => {
             if (error.message.includes('ENOENT')) {
-                throw new Error(`Kimi CLI not found at "${cliPath}". Please install it or update the path in settings.`);
+                reject(new Error(`Kimi CLI not found at "${cliPath}". Please install it or update the path in settings.`));
+            } else {
+                reject(error);
             }
-            if (error.message.includes('ETIMEDOUT')) {
-                throw new Error('Request timed out. Try increasing the timeout in settings.');
-            }
-        }
-        throw error;
-    }
+        });
+    });
 }
 
-function escapeShellArg(arg: string): string {
-    return arg.replace(/["\\$`]/g, '\\$&');
+function extractCommitMessage(response: string): string | null {
+    // Try to find content between <<<COMMIT>>> markers (single line or multiline)
+    const match = response.match(/<<<COMMIT>>>(.+?)<<<COMMIT>>>/);
+    if (match) {
+        let message = match[1].trim();
+        // Remove bullet prefix if present
+        message = message.replace(/^•\s*/, '');
+        // Remove any quotes
+        message = message.replace(/^["']|["']$/g, '');
+        return message;
+    }
+    
+    // Fallback: look for conventional commit pattern anywhere in response
+    const allLines = response.split('\n');
+    for (const line of allLines) {
+        const trimmed = line.trim();
+        // Skip noise
+        if (!trimmed) continue;
+        if (trimmed.includes('MCP Server')) continue;
+        if (trimmed.includes('<<<COMMIT>>>')) continue;
+        
+        // Look for conventional commit format
+        const commitMatch = trimmed.match(/(feat|fix|docs|style|refactor|test|chore)(\(.+\))?: .+/);
+        if (commitMatch) {
+            // Extract just the commit message part
+            let message = trimmed;
+            // Remove bullet prefix if present
+            message = message.replace(/^•\s*/, '');
+            return message;
+        }
+    }
+    
+    return null;
 }
 
 export function deactivate() {}
