@@ -35,6 +35,12 @@
         "title": "Generate Commit Message",
         "category": "Kimi Commit",
         "icon": "$(sparkle)"
+      },
+      {
+        "command": "kimiCommit.clearCache",
+        "title": "Clear Commit Message Cache",
+        "category": "Kimi Commit",
+        "icon": "$(clear-all)"
       }
     ],
     "menus": {
@@ -69,6 +75,11 @@
           "type": "number",
           "default": 8000,
           "description": "Maximum diff size in characters before truncation"
+        },
+        "kimiCommit.streaming": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable streaming mode for faster response (shows results as they arrive)"
         }
       }
     }
